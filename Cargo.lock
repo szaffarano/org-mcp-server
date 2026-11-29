@@ -1070,9 +1070,9 @@ dependencies = [
 
 [[package]]
 name = "orgize-ng"
-version = "0.10.0-alpha.12"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91f06453eb3ecb4693b5a597ee0bc28485131d3db6e7f38029f30c1dfeac2d81"
+checksum = "c5402ddd8f2f1bb8594d3731336ef2e4c6bd1a6f860b8d3a2d0787c31b4c9610"
 dependencies = [
  "bytecount",
  "cfg-if",
