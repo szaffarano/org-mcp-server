@@ -11,9 +11,9 @@ mod resource_tests;
 
 use org_core::org_mode::AgendaViewType;
 use rmcp::model::{
-    CacheScope, Implementation, InitializeRequestParams, InitializeResult,
-    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
-    ReadResourceRequestParams, ReadResourceResponse, Resource, ResourceTemplate, ResultType,
+    Implementation, InitializeRequestParams, InitializeResult, ListResourceTemplatesResult,
+    ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
+    ReadResourceResponse, Resource, ResourceTemplate, ResultType,
 };
 use rmcp::service::RequestContext;
 use rmcp::{
@@ -78,8 +78,8 @@ impl ServerHandler for OrgModeRouter {
             tools: Self::tool_router().list_all(),
             meta: None,
             next_cursor: None,
-            ttl_ms: Some(0),
-            cache_scope: Some(CacheScope::Public),
+            ttl_ms: None,
+            cache_scope: None,
         })
     }
 
