@@ -50,13 +50,17 @@
           inherit system overlays;
         };
 
-        rustToolchain = pkgsWithOverlay.rust-bin.stable.latest.default.override {
-          extensions = [
-            "rust-src"
-            "rust-analyzer"
-            "llvm-tools-preview"
-          ];
-        };
+        inherit (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)) toolchain;
+        rustToolchain = pkgsWithOverlay.rust-bin.fromRustupToolchain (toolchain
+          // {
+            components =
+              toolchain.components
+              ++ [
+                "rust-src"
+                "rust-analyzer"
+                "llvm-tools-preview"
+              ];
+          });
 
         rustPlatform = pkgsWithOverlay.makeRustPlatform {
           cargo = rustToolchain;

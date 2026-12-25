@@ -20,7 +20,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install
       - name: Run release-plz
         uses: release-plz/action@v0.5
         with:
@@ -46,7 +46,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install
       - name: Run release-plz
         uses: release-plz/action@v0.5
         with:

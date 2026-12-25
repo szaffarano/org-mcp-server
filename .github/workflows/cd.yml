@@ -60,7 +60,7 @@ jobs:
             echo "name=org-cli" >> "$GITHUB_OUTPUT"
           fi
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install
       - uses: taiki-e/setup-cross-toolchain-action@v1
         with:
           target: ${{ matrix.target }}
