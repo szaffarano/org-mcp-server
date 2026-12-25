@@ -103,6 +103,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn week_placeholders_cross_the_year_boundary() {
+        let base = Date::new(2025, 1, 1).unwrap();
+        assert_eq!(
+            replace_dates_in_content("<@WEEK_START@ Mon>--<@WEEK_END@ Sun>", base),
+            "<2024-12-30 Mon>--<2025-01-05 Sun>"
+        );
+    }
+
+    #[test]
     fn test_format_org_date_without_time() {
         let date = Date::new(2025, 11, 2).unwrap();
         let formatted = format_org_date(date, None);

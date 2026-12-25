@@ -63,7 +63,14 @@ fn hourly_repetition(origin: DateTime, hours: u32, start: Date, zone: TimeZone) 
     let interval = i64::from(hours) * 3600;
     let count = ((seconds + interval - 1) / interval).max(1);
     let span = Span::new().try_hours(count * i64::from(hours)).ok()?;
-    Some(origin.checked_add(span).ok()?.date())
+    let mut occurrence = origin.checked_add(span).ok()?;
+    // A rollback just after midnight can put the first candidate back on yesterday.
+    while occurrence.date() < start {
+        occurrence = occurrence
+            .checked_add(Span::new().try_hours(hours).ok()?)
+            .ok()?;
+    }
+    Some(occurrence.date())
 }
 
 impl AgendaViewType {
@@ -86,9 +93,10 @@ impl AgendaViewType {
             Self::CurrentWeek => today - today.weekday().to_monday_zero_offset().days(),
             Self::Week(week) => today.first_of_year() + i64::from(week).weeks(),
             Self::CurrentMonth => today.first_of_month(),
-            Self::Month(month) => {
-                Date::new(today.year(), month as i8, 1).unwrap_or(today.first_of_month())
-            }
+            Self::Month(month) => i8::try_from(month)
+                .ok()
+                .and_then(|month| Date::new(today.year(), month, 1).ok())
+                .unwrap_or_else(|| today.first_of_month()),
             Self::Custom { from, to } => return (from, to),
         };
         let end = match self {
@@ -199,6 +207,25 @@ mod tests {
             AgendaViewType::CurrentWeek.bounds(date(2025, 1, 1)),
             (date(2024, 12, 30), date(2025, 1, 5))
         );
+    }
+
+    #[test]
+    fn invalid_months_fall_back_to_the_current_month() {
+        let today = date(2025, 5, 17);
+        for month in [0, 13, 258, u32::MAX] {
+            assert_eq!(
+                AgendaViewType::Month(month).bounds(today),
+                (date(2025, 5, 1), date(2025, 5, 31))
+            );
+        }
+    }
+
+    #[test]
+    fn hourly_repetition_crosses_midnight_twice_during_rollback() {
+        let zone = TimeZone::get("America/Goose_Bay").unwrap();
+        let origin = date(2009, 10, 31).at(22, 30, 0, 0);
+        let start = date(2009, 11, 1);
+        assert_eq!(hourly_repetition(origin, 1, start, zone), Some(start));
     }
 
     #[test]
