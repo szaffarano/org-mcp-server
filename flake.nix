@@ -96,7 +96,13 @@
           settings = {
             hooks = {
               alejandra.enable = true;
-              rustfmt.enable = true;
+              rustfmt = {
+                enable = true;
+                packageOverrides = {
+                  cargo = rustToolchain;
+                  rustfmt = rustToolchain;
+                };
+              };
               deadnix.enable = true;
               statix.enable = true;
             };
@@ -107,7 +113,10 @@
           programs = {
             alejandra.enable = true;
             deadnix.enable = true;
-            rustfmt.enable = true;
+            rustfmt = {
+              enable = true;
+              package = rustToolchain;
+            };
             statix.enable = true;
             jsonfmt.enable = true;
             mdformat.enable = true;
