@@ -1,6 +1,8 @@
 mod common;
 
-use chrono::{Datelike, Days, Local, TimeZone};
+use jiff::ToSpan;
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use org_core::org_mode::AgendaViewType;
 use org_core::{OrgConfig, OrgMode, OrgModeError, Priority};
 use serial_test::serial;
@@ -51,7 +53,7 @@ fn test_try_from_specific_day_valid() {
     let result = AgendaViewType::try_from("day/2025-10-20");
     assert!(result.is_ok());
     if let Ok(AgendaViewType::Day(date)) = result {
-        assert_eq!(date.format("%Y-%m-%d").to_string(), "2025-10-20");
+        assert_eq!(date.strftime("%Y-%m-%d").to_string(), "2025-10-20");
     } else {
         panic!("Expected Day variant");
     }
@@ -156,8 +158,8 @@ fn test_try_from_custom_range_valid() {
     let result = AgendaViewType::try_from("query/from/2025-10-01/to/2025-10-31");
     assert!(result.is_ok());
     if let Ok(AgendaViewType::Custom { from, to }) = result {
-        assert_eq!(from.format("%Y-%m-%d").to_string(), "2025-10-01");
-        assert_eq!(to.format("%Y-%m-%d").to_string(), "2025-10-31");
+        assert_eq!(from.strftime("%Y-%m-%d").to_string(), "2025-10-01");
+        assert_eq!(to.strftime("%Y-%m-%d").to_string(), "2025-10-31");
     } else {
         panic!("Expected Custom variant");
     }
@@ -214,8 +216,8 @@ fn test_start_date_and_end_date_today() {
     let end = view_type.end_date();
 
     assert_eq!(
-        start.format("%Y-%m-%d").to_string(),
-        end.format("%Y-%m-%d").to_string()
+        start.strftime("%Y-%m-%d").to_string(),
+        end.strftime("%Y-%m-%d").to_string()
     );
 }
 
@@ -228,8 +230,8 @@ fn test_start_date_and_end_date_specific_day() {
     let start = view_type.start_date();
     let end = view_type.end_date();
 
-    assert_eq!(start.format("%Y-%m-%d").to_string(), "2025-06-15");
-    assert_eq!(end.format("%Y-%m-%d").to_string(), "2025-06-15");
+    assert_eq!(start.strftime("%Y-%m-%d").to_string(), "2025-06-15");
+    assert_eq!(end.strftime("%Y-%m-%d").to_string(), "2025-06-15");
 }
 
 #[test]
@@ -239,11 +241,10 @@ fn test_start_date_and_end_date_current_week() {
     let end = view_type.end_date();
 
     // Week should span 7 days
-    let duration = end.signed_duration_since(start);
-    assert_eq!(duration.num_days(), 6);
+    assert_eq!(start.until(end).unwrap().get_days(), 6);
 
     // Start should be a Monday (weekday 0)
-    assert_eq!(start.weekday().num_days_from_monday(), 0);
+    assert_eq!(start.weekday().to_monday_zero_offset(), 0);
 }
 
 #[test]
@@ -255,8 +256,8 @@ fn test_start_date_and_end_date_custom_range() {
     let start = view_type.start_date();
     let end = view_type.end_date();
 
-    assert_eq!(start.format("%Y-%m-%d").to_string(), "2025-03-01");
-    assert_eq!(end.format("%Y-%m-%d").to_string(), "2025-03-15");
+    assert_eq!(start.strftime("%Y-%m-%d").to_string(), "2025-03-01");
+    assert_eq!(end.strftime("%Y-%m-%d").to_string(), "2025-03-15");
 }
 
 #[test]
@@ -274,15 +275,11 @@ fn test_start_date_and_end_date_current_month() {
 
     // End should be last day of month
     let next_month_first = if end.month() == 12 {
-        chrono::Local
-            .with_ymd_and_hms(end.year() + 1, 1, 1, 0, 0, 0)
-            .unwrap()
+        Date::new(end.year() + 1, 1, 1).unwrap()
     } else {
-        chrono::Local
-            .with_ymd_and_hms(end.year(), end.month() + 1, 1, 0, 0, 0)
-            .unwrap()
+        Date::new(end.year(), end.month() + 1, 1).unwrap()
     };
-    let last_day_of_month = next_month_first - chrono::Duration::days(1);
+    let last_day_of_month = next_month_first.checked_sub(1.days()).unwrap();
     assert_eq!(end.day(), last_day_of_month.day());
 }
 
@@ -402,7 +399,7 @@ fn test_list_tasks_scheduled_deadline() {
     assert!(has_deadline, "Should have tasks with deadline dates");
 
     let scheduled_task = tasks.iter().find(|t| t.scheduled.is_some()).unwrap();
-    let today = Local::now();
+    let today = ZonedDateTime::now().date();
     assert!(
         scheduled_task
             .scheduled
@@ -961,9 +958,9 @@ fn test_get_agenda_view_custom_range() {
     let (org_mode, _temp_dir) = create_test_org_mode_with_agenda_files();
 
     // Test with a custom range from TODAY+1 to TODAY+6 (should match several fixture tasks)
-    let today = Local::now();
-    let from = today.checked_add_days(Days::new(1)).unwrap();
-    let to = today.checked_add_days(Days::new(6)).unwrap();
+    let today = ZonedDateTime::now().date();
+    let from = today.checked_add(1.days()).unwrap();
+    let to = today.checked_add(6.days()).unwrap();
 
     let view = org_mode
         .get_agenda_view(AgendaViewType::Custom { from, to }, None, None, None)
@@ -1015,8 +1012,8 @@ fn test_get_agenda_view_with_filters() {
 fn test_get_agenda_view_empty_results() {
     let (org_mode, _temp_dir) = create_test_org_mode_with_agenda_files();
 
-    let from = Local.with_ymd_and_hms(2030, 1, 1, 0, 0, 0).unwrap();
-    let to = Local.with_ymd_and_hms(2030, 1, 7, 23, 59, 59).unwrap();
+    let from = Date::new(2030, 1, 1).unwrap();
+    let to = Date::new(2030, 1, 7).unwrap();
 
     let view = org_mode
         .get_agenda_view(AgendaViewType::Custom { from, to }, None, None, None)
@@ -1167,12 +1164,10 @@ fn test_agenda_today_past_task_has_days_overdue() {
 
 #[test]
 fn test_agenda_day_excludes_past_overdue() {
-    use chrono::Days;
-
     let (org_mode, _temp_dir) = create_test_org_mode_with_agenda_files();
 
     // A specific Day view must NOT show overdue tasks — only Today does that.
-    let yesterday = Local::now().checked_sub_days(Days::new(1)).unwrap();
+    let yesterday = ZonedDateTime::now().date().checked_sub(1.days()).unwrap();
     let view = org_mode
         .get_agenda_view(AgendaViewType::Day(yesterday), None, None, None)
         .expect("Failed to get specific day agenda");

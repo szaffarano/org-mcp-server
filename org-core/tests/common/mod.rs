@@ -15,7 +15,7 @@ pub fn create_test_org_mode(path: &Path) -> OrgMode {
 
 #[allow(dead_code)]
 pub fn create_test_org_mode_with_agenda_files() -> (OrgMode, TempDir) {
-    let base_date = chrono::Local::now().date_naive();
+    let base_date = jiff::ZonedDateTime::now().date();
     let temp_dir = fixtures::setup_test_org_files().expect("Failed to set up test org files");
 
     fixtures::copy_fixtures_with_dates(&temp_dir, base_date)

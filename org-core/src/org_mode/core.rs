@@ -2,9 +2,10 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::{fs, io, path::PathBuf};
 
-use chrono::{DateTime, Local, TimeZone};
 use globset::{Glob, GlobSetBuilder};
 use ignore::{Walk, WalkBuilder};
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config as NucleoConfig, Matcher};
 use orgize::ast::{Headline, PropertyDrawer, Timestamp};
@@ -28,21 +29,19 @@ macro_rules! convert_timestamp {
             let hour = $ts.[<hour_ $prefix>]();
             let minute = $ts.[<minute_ $prefix>]();
 
-            Some(chrono::NaiveDateTime::new(
-                chrono::NaiveDate::from_ymd_opt(
-                    year.parse().ok()?,
-                    month.parse().ok()?,
-                    day.parse().ok()?,
-                )?,
-                chrono::NaiveTime::from_hms_opt(
-                    hour.map(|v| v.parse().unwrap_or_default())
-                        .unwrap_or_default(),
-                    minute
-                        .map(|v| v.parse().unwrap_or_default())
-                        .unwrap_or_default(),
-                    0,
-                )?,
-            ))
+            jiff::civil::DateTime::new(
+                year.parse().ok()?,
+                month.parse().ok()?,
+                day.parse().ok()?,
+                hour.map(|v| v.parse().unwrap_or_default())
+                    .unwrap_or_default(),
+                minute
+                    .map(|v| v.parse().unwrap_or_default())
+                    .unwrap_or_default(),
+                0,
+                0,
+            )
+            .ok()
         }
     }};
 }
@@ -469,7 +468,9 @@ impl OrgMode {
         tags: Option<&[String]>,
         limit: Option<usize>,
     ) -> Result<AgendaView, OrgModeError> {
-        let reference_date = matches!(agenda_view_type, AgendaViewType::Today).then(Local::now);
+        let today = ZonedDateTime::now().date();
+        let (start_date, end_date) = agenda_view_type.bounds(today);
+        let reference_date = matches!(agenda_view_type, AgendaViewType::Today).then_some(today);
 
         let mut items = self
             .agenda_tasks()
@@ -489,7 +490,12 @@ impl OrgMode {
                                 .unwrap_or(false)
                         })
                         .unwrap_or(true)
-                    && self.is_in_agenda_range(headline, &agenda_view_type)
+                    && Self::is_in_agenda_range(
+                        headline,
+                        start_date,
+                        end_date,
+                        reference_date.is_some(),
+                    )
             })
             .map(|(headline, file_path)| {
                 Self::headline_to_agenda_item(&headline, file_path, reference_date)
@@ -502,15 +508,17 @@ impl OrgMode {
 
         Ok(AgendaView {
             items,
-            start_date: Some(agenda_view_type.start_date().format("%Y-%m-%d").to_string()),
-            end_date: Some(agenda_view_type.end_date().format("%Y-%m-%d").to_string()),
+            start_date: Some(start_date.to_string()),
+            end_date: Some(end_date.to_string()),
         })
     }
 
-    fn is_in_agenda_range(&self, headline: &Headline, agenda_view_type: &AgendaViewType) -> bool {
-        let start_date = agenda_view_type.start_date();
-        let end_date = agenda_view_type.end_date();
-
+    fn is_in_agenda_range(
+        headline: &Headline,
+        start_date: Date,
+        end_date: Date,
+        include_overdue: bool,
+    ) -> bool {
         let timestamps = headline
             .syntax()
             .children()
@@ -525,37 +533,16 @@ impl OrgMode {
 
         let is_within_range = |ts_opt: Option<Timestamp>| {
             if let Some(ts) = ts_opt
-                && let Some(date) = OrgMode::start_to_chrono(&ts)
-                && let Some(date) = match Local.from_local_datetime(&date) {
-                    chrono::LocalResult::Single(t) => Some(t),
-                    chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                    chrono::LocalResult::None => {
-                        let dt_plus_1 = date + chrono::Duration::hours(1);
-                        match Local.from_local_datetime(&dt_plus_1) {
-                            chrono::LocalResult::Single(t) => Some(t),
-                            chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                            chrono::LocalResult::None => None,
-                        }
-                    }
-                }
+                && let Some(date) = OrgMode::start_to_civil(&ts)
             {
                 if let Some(repeater_value) = ts.repeater_value()
                     && let Some(repeater_unit) = ts.repeater_unit()
                 {
-                    let value = repeater_value as u64;
-                    let mut current_date =
-                        OrgMode::add_repeater_duration(date, value, &repeater_unit);
-
-                    while current_date < start_date {
-                        current_date =
-                            OrgMode::add_repeater_duration(current_date, value, &repeater_unit);
-                    }
-
-                    current_date >= start_date && current_date <= end_date
+                    Self::next_repetition(date, repeater_value, repeater_unit, start_date)
+                        .is_some_and(|next| (start_date..=end_date).contains(&next))
                 } else {
-                    let is_past_todo = matches!(agenda_view_type, AgendaViewType::Today)
-                        && date < start_date
-                        && headline.is_todo();
+                    let date = date.date();
+                    let is_past_todo = include_overdue && date < start_date && headline.is_todo();
                     is_past_todo || (date >= start_date && date <= end_date)
                 }
             } else {
@@ -568,26 +555,24 @@ impl OrgMode {
             || timestamps.into_iter().any(|ts| is_within_range(Some(ts)))
     }
 
-    pub fn start_to_chrono(ts: &Timestamp) -> Option<chrono::NaiveDateTime> {
+    pub fn start_to_civil(ts: &Timestamp) -> Option<jiff::civil::DateTime> {
         convert_timestamp!(ts, start)
     }
 
-    pub fn end_to_chrono(ts: &Timestamp) -> Option<chrono::NaiveDateTime> {
+    pub fn end_to_civil(ts: &Timestamp) -> Option<jiff::civil::DateTime> {
         convert_timestamp!(ts, end)
     }
 
     fn headline_to_agenda_item(
         headline: &Headline,
         file_path: String,
-        reference_date: Option<DateTime<Local>>,
+        reference_date: Option<Date>,
     ) -> AgendaItem {
         let days_overdue = reference_date.and_then(|today| {
             let ts = headline.scheduled().or_else(|| headline.deadline())?;
-            let naive = OrgMode::start_to_chrono(&ts)?;
-            let today_date = today.date_naive();
-            let sched_date = naive.date();
-            if sched_date < today_date {
-                Some((today_date - sched_date).num_days())
+            let sched_date = OrgMode::start_to_civil(&ts)?.date();
+            if sched_date < today {
+                today.since(sched_date).ok().map(|s| s.get_days() as i64)
             } else {
                 None
             }

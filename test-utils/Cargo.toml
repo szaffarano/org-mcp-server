@@ -8,6 +8,6 @@ publish = false
 
 [dependencies]
 tempfile.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 regex.workspace = true
 once_cell.workspace = true

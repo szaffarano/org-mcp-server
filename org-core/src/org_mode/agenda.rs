@@ -1,114 +1,53 @@
-use chrono::{DateTime, Datelike, Days, Duration, Local, Months, NaiveDate, TimeZone};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{Span, ToSpan, ZonedDateTime};
+use orgize::ast::TimeUnit;
 
 use crate::OrgModeError;
 use crate::org_mode::{AgendaViewType, OrgMode};
 
 impl OrgMode {
-    pub(crate) fn to_start_of_day(date: DateTime<Local>) -> DateTime<Local> {
-        date.date_naive()
-            .and_hms_opt(0, 0, 0)
-            .and_then(|dt| match Local.from_local_datetime(&dt) {
-                chrono::LocalResult::Single(t) => Some(t),
-                chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                chrono::LocalResult::None => {
-                    let dt_plus_1 = dt + chrono::Duration::hours(1);
-                    match Local.from_local_datetime(&dt_plus_1) {
-                        chrono::LocalResult::Single(t) => Some(t),
-                        chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                        chrono::LocalResult::None => None,
-                    }
-                }
-            })
-            .unwrap_or(date)
-    }
-
-    pub(crate) fn to_end_of_day(date: DateTime<Local>) -> DateTime<Local> {
-        date.date_naive()
-            .and_hms_opt(23, 59, 59)
-            .and_then(|dt| match Local.from_local_datetime(&dt) {
-                chrono::LocalResult::Single(t) => Some(t),
-                chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                chrono::LocalResult::None => {
-                    let dt_minus_1 = dt - chrono::Duration::hours(1);
-                    match Local.from_local_datetime(&dt_minus_1) {
-                        chrono::LocalResult::Single(t) => Some(t),
-                        chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                        chrono::LocalResult::None => None,
-                    }
-                }
-            })
-            .unwrap_or(date)
-    }
-
-    pub(crate) fn naive_date_to_local(
-        date: NaiveDate,
-        hour: u32,
-        min: u32,
-        sec: u32,
-    ) -> Result<DateTime<Local>, OrgModeError> {
-        date.and_hms_opt(hour, min, sec)
-            .and_then(|dt| match Local.from_local_datetime(&dt) {
-                chrono::LocalResult::Single(t) => Some(t),
-                chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                chrono::LocalResult::None => {
-                    let dt_plus_1 = dt + chrono::Duration::hours(1);
-                    match Local.from_local_datetime(&dt_plus_1) {
-                        chrono::LocalResult::Single(t) => Some(t),
-                        chrono::LocalResult::Ambiguous(t, _) => Some(t),
-                        chrono::LocalResult::None => None,
-                    }
-                }
-            })
-            .ok_or_else(|| {
-                OrgModeError::InvalidAgendaViewType(format!(
-                    "Could not convert date '{}' to local timezone",
-                    date
-                ))
-            })
-    }
-
-    pub(crate) fn last_day_of_month(date: DateTime<Local>) -> DateTime<Local> {
-        let month = date.month();
-        let year = date.year();
-
-        let (next_month, next_year) = if month == 12 {
-            (1, year + 1)
-        } else {
-            (month + 1, year)
-        };
-
-        let next_month_first = Self::to_start_of_day(
-            date.with_year(next_year)
-                .unwrap()
-                .with_day(1)
-                .unwrap()
-                .with_month(next_month)
-                .unwrap(),
-        );
-
-        next_month_first - Duration::days(1)
-    }
-
-    pub(crate) fn add_repeater_duration(
-        date: DateTime<Local>,
-        value: u64,
-        unit: &orgize::ast::TimeUnit,
-    ) -> DateTime<Local> {
-        match unit {
-            orgize::ast::TimeUnit::Hour => Some(date + Duration::hours(value as i64)),
-            orgize::ast::TimeUnit::Day => date.checked_add_days(Days::new(value)),
-            orgize::ast::TimeUnit::Week => date.checked_add_days(Days::new(value * 7)),
-            orgize::ast::TimeUnit::Month => date.checked_add_months(Months::new(value as u32)),
-            orgize::ast::TimeUnit::Year => date.checked_add_months(Months::new(value as u32 * 12)),
+    pub(super) fn next_repetition(
+        origin: DateTime,
+        value: u32,
+        unit: TimeUnit,
+        start: Date,
+    ) -> Option<Date> {
+        if value == 0 {
+            return None;
         }
-        .unwrap_or(date)
+        let span = match unit {
+            TimeUnit::Hour => return hourly_repetition(origin, value, start, TimeZone::system()),
+            TimeUnit::Day | TimeUnit::Week => {
+                let interval =
+                    i64::from(value) * if matches!(unit, TimeUnit::Week) { 7 } else { 1 };
+                let days = i64::from(origin.date().until(start).ok()?.get_days());
+                let count = ((days + interval - 1) / interval).max(1);
+                return origin
+                    .date()
+                    .checked_add(Span::new().try_days(count * interval).ok()?)
+                    .ok();
+            }
+            TimeUnit::Month => Span::new().try_months(value),
+            TimeUnit::Year => Span::new().try_years(value),
+        }
+        .ok()?;
+        // Advance one interval at a time to preserve month-end clamping.
+        let mut current = origin.date();
+        loop {
+            let next = current.checked_add(span).ok()?;
+            if next <= current {
+                return None;
+            }
+            if next >= start {
+                return Some(next);
+            }
+            current = next;
+        }
     }
 
-    pub(crate) fn parse_date_string(
-        date_str: &str,
-        context: &str,
-    ) -> Result<NaiveDate, OrgModeError> {
-        NaiveDate::parse_from_str(date_str, "%Y-%m-%d").map_err(|_| {
+    pub(crate) fn parse_date_string(date_str: &str, context: &str) -> Result<Date, OrgModeError> {
+        Date::strptime("%Y-%m-%d", date_str).map_err(|_| {
             OrgModeError::InvalidAgendaViewType(format!(
                 "Invalid {context} '{date_str}', expected YYYY-MM-DD"
             ))
@@ -116,64 +55,64 @@ impl OrgMode {
     }
 }
 
+// Hourly intervals measure elapsed time, including through clock changes.
+fn hourly_repetition(origin: DateTime, hours: u32, start: Date, zone: TimeZone) -> Option<Date> {
+    let origin = origin.to_zoned_datetime(zone.clone()).ok()?;
+    let boundary = start.at(0, 0, 0, 0).to_zoned_datetime(zone).ok()?;
+    let seconds = boundary.timestamp().as_second() - origin.timestamp().as_second();
+    let interval = i64::from(hours) * 3600;
+    let count = ((seconds + interval - 1) / interval).max(1);
+    let span = Span::new().try_hours(count * i64::from(hours)).ok()?;
+    let mut occurrence = origin.checked_add(span).ok()?;
+    // A rollback just after midnight can put the first candidate back on yesterday.
+    while occurrence.date() < start {
+        occurrence = occurrence
+            .checked_add(Span::new().try_hours(hours).ok()?)
+            .ok()?;
+    }
+    Some(occurrence.date())
+}
+
 impl AgendaViewType {
-    pub fn start_date(&self) -> DateTime<Local> {
-        let date = match self {
-            AgendaViewType::Today => Local::now(),
-            AgendaViewType::Day(d) => *d,
-            AgendaViewType::CurrentWeek => {
-                let now = Local::now();
-                let weekday = now.weekday().num_days_from_monday();
-                now - Duration::days(weekday as i64)
-            }
-            AgendaViewType::Week(week_num) => {
-                let now = Local::now();
-                let year_start =
-                    OrgMode::to_start_of_day(now.with_month(1).unwrap().with_day(1).unwrap());
-                year_start + Duration::weeks(*week_num as i64)
-            }
-            AgendaViewType::CurrentMonth => {
-                let now = Local::now();
-                now.with_day(1).unwrap()
-            }
-            AgendaViewType::Month(month) => {
-                let now = Local::now().with_day(1).unwrap_or(Local::now());
-                now.with_month(*month).unwrap_or(now).with_day(1).unwrap()
-            }
-            AgendaViewType::Custom { from, .. } => *from,
-        };
-        OrgMode::to_start_of_day(date)
+    /// Parse an inclusive range of civil dates without shifting local time gaps.
+    pub fn range(start: &str, end: &str) -> Result<Self, OrgModeError> {
+        let from = OrgMode::parse_date_string(start, "from date")?;
+        let to = OrgMode::parse_date_string(end, "to date")?;
+        if from > to {
+            return Err(OrgModeError::InvalidAgendaViewType(
+                "From date must be before to date".into(),
+            ));
+        }
+        Ok(Self::Custom { from, to })
     }
 
-    pub fn end_date(&self) -> DateTime<Local> {
-        let date = match self {
-            AgendaViewType::Today => Local::now(),
-            AgendaViewType::Day(d) => *d,
-            AgendaViewType::CurrentWeek => {
-                let now = Local::now();
-                let weekday = now.weekday().num_days_from_monday();
-                let start = now - Duration::days(weekday as i64);
-                start + Duration::days(6)
-            }
-            AgendaViewType::Week(week_num) => {
-                let now = Local::now();
-                let year_start =
-                    OrgMode::to_start_of_day(now.with_month(1).unwrap().with_day(1).unwrap());
-                let target_week_start = year_start + Duration::weeks(*week_num as i64);
-                target_week_start + Duration::days(6)
-            }
-            AgendaViewType::CurrentMonth => {
-                let now = Local::now();
-                OrgMode::last_day_of_month(now)
-            }
-            AgendaViewType::Month(month) => {
-                let now = Local::now().with_day(1).unwrap_or(Local::now());
-                let date_in_month = now.with_month(*month).unwrap_or(now);
-                OrgMode::last_day_of_month(date_in_month)
-            }
-            AgendaViewType::Custom { to, .. } => *to,
+    pub(super) fn bounds(&self, today: Date) -> (Date, Date) {
+        let start = match *self {
+            Self::Today => today,
+            Self::Day(date) => date,
+            Self::CurrentWeek => today - today.weekday().to_monday_zero_offset().days(),
+            Self::Week(week) => today.first_of_year() + i64::from(week).weeks(),
+            Self::CurrentMonth => today.first_of_month(),
+            Self::Month(month) => i8::try_from(month)
+                .ok()
+                .and_then(|month| Date::new(today.year(), month, 1).ok())
+                .unwrap_or_else(|| today.first_of_month()),
+            Self::Custom { from, to } => return (from, to),
         };
-        OrgMode::to_end_of_day(date)
+        let end = match self {
+            Self::CurrentWeek | Self::Week(_) => start + 6.days(),
+            Self::CurrentMonth | Self::Month(_) => start.last_of_month(),
+            _ => start,
+        };
+        (start, end)
+    }
+
+    pub fn start_date(&self) -> Date {
+        self.bounds(ZonedDateTime::now().date()).0
+    }
+
+    pub fn end_date(&self) -> Date {
+        self.bounds(ZonedDateTime::now().date()).1
     }
 }
 
@@ -203,8 +142,7 @@ impl std::str::FromStr for AgendaViewType {
                 match parts.as_slice() {
                     ["day", date_str] => {
                         let parsed_date = OrgMode::parse_date_string(date_str, "date format")?;
-                        let datetime = OrgMode::naive_date_to_local(parsed_date, 0, 0, 0)?;
-                        Ok(AgendaViewType::Day(datetime))
+                        Ok(AgendaViewType::Day(parsed_date))
                     }
                     ["week", week_str] => {
                         let week_num = week_str.parse::<u8>().map_err(|_| {
@@ -236,23 +174,7 @@ impl std::str::FromStr for AgendaViewType {
                         }
                         Ok(AgendaViewType::Month(month_num))
                     }
-                    ["query", "from", from_str, "to", to_str] => {
-                        let from_date = OrgMode::parse_date_string(from_str, "from date")?;
-                        let to_date = OrgMode::parse_date_string(to_str, "to date")?;
-
-                        let from_datetime = OrgMode::naive_date_to_local(from_date, 0, 0, 0)?;
-                        let to_datetime = OrgMode::naive_date_to_local(to_date, 23, 59, 59)?;
-
-                        if from_datetime > to_datetime {
-                            return Err(OrgModeError::InvalidAgendaViewType(
-                                "From date must be before to date".into(),
-                            ));
-                        }
-                        Ok(AgendaViewType::Custom {
-                            from: from_datetime,
-                            to: to_datetime,
-                        })
-                    }
+                    ["query", "from", from, "to", to] => Self::range(from, to),
                     _ => Err(OrgModeError::InvalidAgendaViewType(format!(
                         "Unknown agenda view type format: '{}'",
                         value
@@ -266,90 +188,107 @@ impl std::str::FromStr for AgendaViewType {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Timelike;
-    use orgize::ast::TimeUnit;
+    use jiff::civil::date;
 
     #[test]
-    fn test_add_repeater_duration_hour() {
-        let date = Local.with_ymd_and_hms(2025, 6, 15, 14, 0, 0).unwrap();
-        let result = OrgMode::add_repeater_duration(date, 2, &TimeUnit::Hour);
-
-        assert_eq!(result.hour(), 16);
-        assert_eq!(result.day(), 15);
+    fn calendar_bounds() {
+        for (year, last) in [(2024, 29), (2025, 28)] {
+            let today = date(year, 1, 31);
+            assert_eq!(
+                AgendaViewType::Month(2).bounds(today),
+                (date(year, 2, 1), date(year, 2, last))
+            );
+            assert_eq!(
+                AgendaViewType::CurrentMonth.bounds(today),
+                (date(year, 1, 1), today)
+            );
+        }
+        assert_eq!(
+            AgendaViewType::CurrentWeek.bounds(date(2025, 1, 1)),
+            (date(2024, 12, 30), date(2025, 1, 5))
+        );
     }
 
     #[test]
-    fn test_add_repeater_duration_day() {
-        let date = Local.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::add_repeater_duration(date, 5, &TimeUnit::Day);
-
-        assert_eq!(result.day(), 20);
-        assert_eq!(result.month(), 6);
+    fn invalid_months_fall_back_to_the_current_month() {
+        let today = date(2025, 5, 17);
+        for month in [0, 13, 258, u32::MAX] {
+            assert_eq!(
+                AgendaViewType::Month(month).bounds(today),
+                (date(2025, 5, 1), date(2025, 5, 31))
+            );
+        }
     }
 
     #[test]
-    fn test_add_repeater_duration_week() {
-        let date = Local.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::add_repeater_duration(date, 2, &TimeUnit::Week);
-
-        assert_eq!(result.day(), 29);
-        assert_eq!(result.month(), 6);
+    fn hourly_repetition_crosses_midnight_twice_during_rollback() {
+        let zone = TimeZone::get("America/Goose_Bay").unwrap();
+        let origin = date(2009, 10, 31).at(22, 30, 0, 0);
+        let start = date(2009, 11, 1);
+        assert_eq!(hourly_repetition(origin, 1, start, zone), Some(start));
     }
 
     #[test]
-    fn test_add_repeater_duration_month() {
-        let date = Local.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::add_repeater_duration(date, 3, &TimeUnit::Month);
-
-        assert_eq!(result.month(), 9);
-        assert_eq!(result.day(), 15);
-        assert_eq!(result.year(), 2025);
+    fn calendar_repetitions() {
+        let origin = date(2024, 1, 31).at(12, 0, 0, 0);
+        for (unit, value, start, expected) in [
+            (TimeUnit::Day, 5, origin.date(), date(2024, 2, 5)),
+            (TimeUnit::Week, 2, origin.date(), date(2024, 2, 14)),
+            (TimeUnit::Week, 2, date(2024, 2, 15), date(2024, 2, 28)),
+            (TimeUnit::Month, 1, origin.date(), date(2024, 2, 29)),
+            (TimeUnit::Month, 1, date(2024, 3, 1), date(2024, 3, 29)),
+            (TimeUnit::Month, 3, date(2025, 1, 1), date(2025, 1, 30)),
+            (TimeUnit::Year, 2, origin.date(), date(2026, 1, 31)),
+        ] {
+            assert_eq!(
+                OrgMode::next_repetition(origin, value, unit, start),
+                Some(expected)
+            );
+        }
+        let leap = date(2024, 2, 29).at(0, 0, 0, 0);
+        assert_eq!(
+            OrgMode::next_repetition(leap, 1, TimeUnit::Year, leap.date()),
+            Some(date(2025, 2, 28))
+        );
     }
 
     #[test]
-    fn test_add_repeater_duration_year() {
-        let date = Local.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::add_repeater_duration(date, 2, &TimeUnit::Year);
-
-        assert_eq!(result.year(), 2027);
-        assert_eq!(result.month(), 6);
-        assert_eq!(result.day(), 15);
+    fn hourly_intervals_follow_elapsed_time_across_dst() {
+        let zone = TimeZone::get("America/New_York").unwrap();
+        let spring = date(2025, 3, 9);
+        let fall = date(2025, 11, 2);
+        for (day, hours, expected) in [
+            (spring, 23, date(2025, 3, 10)),
+            (fall, 24, fall),
+            (fall, 25, date(2025, 11, 3)),
+        ] {
+            assert_eq!(
+                hourly_repetition(day.at(0, 0, 0, 0), hours, day, zone.clone()),
+                Some(expected)
+            );
+        }
     }
 
     #[test]
-    fn test_add_repeater_duration_month_boundary() {
-        let date = Local.with_ymd_and_hms(2025, 10, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::add_repeater_duration(date, 3, &TimeUnit::Month);
-
-        assert_eq!(result.year(), 2026);
-        assert_eq!(result.month(), 1);
-        assert_eq!(result.day(), 15);
-    }
-
-    #[test]
-    fn test_last_day_of_month_from_day_31() {
-        let date = Local.with_ymd_and_hms(2025, 1, 31, 12, 0, 0).unwrap();
-        let result = OrgMode::last_day_of_month(date);
-
-        assert_eq!(result.month(), 1);
-        assert_eq!(result.day(), 31);
-    }
-
-    #[test]
-    fn test_last_day_of_month_february() {
-        let date = Local.with_ymd_and_hms(2025, 2, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::last_day_of_month(date);
-
-        assert_eq!(result.month(), 2);
-        assert_eq!(result.day(), 28);
-    }
-
-    #[test]
-    fn test_last_day_of_month_leap_year() {
-        let date = Local.with_ymd_and_hms(2024, 2, 15, 12, 0, 0).unwrap();
-        let result = OrgMode::last_day_of_month(date);
-
-        assert_eq!(result.month(), 2);
-        assert_eq!(result.day(), 29);
+    fn invalid_or_unrepresentable_intervals_have_no_next_occurrence() {
+        let origin = date(2020, 1, 1).at(0, 0, 0, 0);
+        let start = date(2026, 1, 1);
+        for unit in [
+            TimeUnit::Hour,
+            TimeUnit::Day,
+            TimeUnit::Week,
+            TimeUnit::Month,
+            TimeUnit::Year,
+        ] {
+            for value in [0, u32::MAX] {
+                assert_eq!(OrgMode::next_repetition(origin, value, unit, start), None);
+            }
+        }
+        for years in [9000, 20000] {
+            assert_eq!(
+                OrgMode::next_repetition(origin, years, TimeUnit::Year, start),
+                None
+            );
+        }
     }
 }

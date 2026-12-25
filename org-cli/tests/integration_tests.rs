@@ -1069,10 +1069,10 @@ org_agenda_files = ["agenda.org"]
     fs::write(&config_path, config_content).unwrap();
 
     // Use a dynamic date range that includes today and the next week
-    let today = chrono::Local::now().date_naive();
-    let week_later = today + chrono::Duration::days(7);
-    let start_date = today.format("%Y-%m-%d").to_string();
-    let end_date = week_later.format("%Y-%m-%d").to_string();
+    let today = jiff::ZonedDateTime::now().date();
+    let week_later = today.checked_add(jiff::ToSpan::days(7)).unwrap();
+    let start_date = today.strftime("%Y-%m-%d").to_string();
+    let end_date = week_later.strftime("%Y-%m-%d").to_string();
 
     cargo::cargo_bin_cmd!("org-cli")
         .arg("--config")
@@ -1115,7 +1115,7 @@ org_agenda_files = ["agenda.org"]
         .arg("2025-10-31")
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Failed to parse start date"));
+        .stderr(predicate::str::contains("Invalid from date"));
 }
 
 #[test]
@@ -1145,7 +1145,7 @@ org_agenda_files = ["agenda.org"]
         .arg("2025-15-31")
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Failed to parse end date"));
+        .stderr(predicate::str::contains("Invalid to date"));
 }
 
 #[test]
@@ -2143,4 +2143,28 @@ fn test_update_todo_domain_error_has_no_backtrace() {
         .failure()
         .stderr(predicate::str::contains("Error: Heading not found"))
         .stderr(predicate::str::contains("Stack backtrace").not());
+}
+
+#[test]
+fn agenda_range_preserves_skipped_civil_date() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("agenda.org"),
+        "* TODO Written date\nSCHEDULED: <2011-12-30 Fri>\n* TODO Next day\nSCHEDULED: <2011-12-31 Sat>\n"
+    ).unwrap();
+    cargo::cargo_bin_cmd!("org-cli")
+        .env("TZ", "Pacific/Apia")
+        .arg("--root-directory")
+        .arg(dir.path())
+        .args([
+            "agenda",
+            "range",
+            "--start",
+            "2011-12-30",
+            "--end",
+            "2011-12-30",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Written date"))
+        .stdout(predicate::str::contains("Next day").not());
 }

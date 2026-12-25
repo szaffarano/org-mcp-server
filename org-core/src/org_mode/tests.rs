@@ -15,6 +15,36 @@ fn make_org_mode(temp_dir: &tempfile::TempDir) -> OrgMode {
     .unwrap()
 }
 
+#[test]
+fn agenda_matches_repetitions_only_within_the_requested_range() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("agenda.org"),
+        "* TODO Weekly\nSCHEDULED: <2025-01-01 Wed 09:00 +1w>\n",
+    )
+    .unwrap();
+    let org = make_org_mode(&dir);
+    for (day, expected) in [(7, 0), (8, 1), (9, 0), (15, 1)] {
+        let view = AgendaViewType::Day(jiff::civil::date(2025, 1, day));
+        let agenda = org.get_agenda_view(view, None, None, None).unwrap();
+        assert_eq!(agenda.items.len(), expected, "January {day}");
+    }
+}
+
+#[test]
+fn civil_timestamp_range_preserves_both_times() {
+    let org = Org::parse("<2025-01-01 Wed 09:00>--<2025-01-02 Thu 16:30>");
+    let ts = org.first_node::<orgize::ast::Timestamp>().unwrap();
+    assert_eq!(
+        OrgMode::start_to_civil(&ts),
+        Some(jiff::civil::date(2025, 1, 1).at(9, 0, 0, 0))
+    );
+    assert_eq!(
+        OrgMode::end_to_civil(&ts),
+        Some(jiff::civil::date(2025, 1, 2).at(16, 30, 0, 0))
+    );
+}
+
 fn capture_minimal(file: &str, title: &str) -> CaptureEntry {
     CaptureEntry {
         title: title.to_string(),
@@ -1214,11 +1244,11 @@ fn test_datetree_defaults_to_today() {
     let result = org_mode.capture_append(entry).unwrap();
     assert_eq!(result.level, 4);
 
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::ZonedDateTime::now().date();
     let content = fs::read_to_string(temp_dir.path().join("dt.org")).unwrap();
-    assert!(content.contains(&format!("* {}", today.format("%Y"))));
-    assert!(content.contains(&format!("** {}", today.format("%Y-%m %B"))));
-    assert!(content.contains(&format!("*** {}", today.format("%Y-%m-%d %A"))));
+    assert!(content.contains(&format!("* {}", today.strftime("%Y"))));
+    assert!(content.contains(&format!("** {}", today.strftime("%Y-%m %B"))));
+    assert!(content.contains(&format!("*** {}", today.strftime("%Y-%m-%d %A"))));
     assert!(content.contains("**** Today Item"));
 }
 

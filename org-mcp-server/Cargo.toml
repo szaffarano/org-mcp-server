@@ -3,14 +3,8 @@ name = "org-mcp-server"
 path = "src/main.rs"
 
 [dependencies]
-org-core = { version = "0.3.0", path = "../org-core" }
-rmcp = { version = "3.0.0", features = [
-  "transport-io",
-  "transport-child-process",
-  "transport-streamable-http-server",
-  "transport-worker",
-  "client",
-] }
+org-core = { version = "0.4.0", path = "../org-core" }
+rmcp.workspace = true
 tokio = { workspace = true, features = [
   "io-std",
   "macros",
@@ -27,7 +21,6 @@ tracing-subscriber = { workspace = true, features = [
   "fmt",
 ] }
 urlencoding = { workspace = true }
-chrono = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 serde = { workspace = true }
 config = { workspace = true }

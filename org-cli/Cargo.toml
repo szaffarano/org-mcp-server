@@ -1,14 +1,14 @@
 [dependencies]
-org-core = { version = "0.3.0", path = "../org-core" }
+org-core = { version = "0.4.0", path = "../org-core" }
 clap = { workspace = true, features = ["derive"] }
 anyhow = { workspace = true }
-chrono = { workspace = true }
 config = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+jiff.workspace = true
 assert_cmd = { workspace = true }
 predicates = { workspace = true }
 tempfile = { workspace = true }
