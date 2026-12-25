@@ -812,20 +812,23 @@ async fn test_org_agenda_tool_invalid_date_format() -> Result<(), Box<dyn std::e
     let temp_dir = setup_test_org_files()?;
     let service = create_mcp_service!(&temp_dir);
 
-    let mut args = Map::new();
-    args.insert("mode".to_string(), Value::String("view".into()));
-    args.insert(
-        "start_date".to_string(),
-        Value::String("invalid-date".into()),
-    );
-    args.insert("end_date".to_string(), Value::String("2025-10-25".into()));
-
-    let result = service
-        .call_tool(CallToolRequestParams::new("org-agenda").with_arguments(args))
-        .await?;
-
-    info!("org-agenda invalid date result: {:#?}", result);
-    assert!(!result.content.is_empty());
+    for (start, end) in [
+        ("invalid-date", Some("2025-10-25")),
+        ("2025-10-26", Some("2025-10-25")),
+        ("2025-10-25", None),
+    ] {
+        let mut args = Map::new();
+        args.insert("mode".into(), Value::String("view".into()));
+        args.insert("start_date".into(), Value::String(start.into()));
+        if let Some(end) = end {
+            args.insert("end_date".into(), Value::String(end.into()));
+        }
+        let err = service
+            .call_tool(CallToolRequestParams::new("org-agenda").with_arguments(args))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("-32602"), "{err}");
+    }
 
     service.cancel().await?;
     info!("org-agenda invalid date test completed successfully");

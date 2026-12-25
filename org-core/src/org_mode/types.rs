@@ -1,4 +1,4 @@
-use chrono::{DateTime, Local};
+use jiff::civil::Date;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -82,15 +82,15 @@ pub struct AgendaView {
 #[derive(Default)]
 pub enum AgendaViewType {
     Today,
-    Day(DateTime<Local>),
+    Day(Date),
     #[default]
     CurrentWeek,
     Week(u8),
     CurrentMonth,
     Month(u32),
     Custom {
-        from: DateTime<Local>,
-        to: DateTime<Local>,
+        from: Date,
+        to: Date,
     },
 }
 

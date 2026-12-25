@@ -3,7 +3,8 @@
 //! This module provides functions to replace date placeholders in org-mode test fixtures
 //! with actual dates, allowing tests to work with dynamic dates relative to the test execution time.
 
-use chrono::{Datelike, Days, NaiveDate, Weekday};
+use jiff::ToSpan;
+use jiff::civil::Date;
 use once_cell::sync::Lazy;
 use regex::Regex;
 
@@ -11,38 +12,30 @@ static DATE_PLACEHOLDER_REGEX: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"<(@[A-Z_+\-0-9]+@)\s+[A-Za-z]{3}(\s+\d{1,2}:\d{2})?>").unwrap());
 
 /// Format a date in org-mode format: <YYYY-MM-DD DayOfWeek>
-pub fn format_org_date(date: NaiveDate, include_time: Option<&str>) -> String {
-    let day_name = match date.weekday() {
-        Weekday::Mon => "Mon",
-        Weekday::Tue => "Tue",
-        Weekday::Wed => "Wed",
-        Weekday::Thu => "Thu",
-        Weekday::Fri => "Fri",
-        Weekday::Sat => "Sat",
-        Weekday::Sun => "Sun",
-    };
+pub fn format_org_date(date: Date, include_time: Option<&str>) -> String {
+    let day_name = date.strftime("%a");
 
     if let Some(time) = include_time {
-        format!("<{} {} {}>", date.format("%Y-%m-%d"), day_name, time)
+        format!("<{} {} {}>", date.strftime("%Y-%m-%d"), day_name, time)
     } else {
-        format!("<{} {}>", date.format("%Y-%m-%d"), day_name)
+        format!("<{} {}>", date.strftime("%Y-%m-%d"), day_name)
     }
 }
 
 /// Get the start of the current week (Monday)
-pub fn week_start(base_date: NaiveDate) -> NaiveDate {
-    let weekday = base_date.weekday().num_days_from_monday();
+pub fn week_start(base_date: Date) -> Date {
+    let weekday = base_date.weekday().to_monday_zero_offset();
     base_date
-        .checked_sub_days(Days::new(weekday as u64))
+        .checked_sub((weekday as i64).days())
         .unwrap_or(base_date)
 }
 
 /// Get the end of the current week (Sunday)
-pub fn week_end(base_date: NaiveDate) -> NaiveDate {
-    let weekday = base_date.weekday().num_days_from_monday();
+pub fn week_end(base_date: Date) -> Date {
+    let weekday = base_date.weekday().to_monday_zero_offset();
     let days_until_sunday = 6 - weekday;
     base_date
-        .checked_add_days(Days::new(days_until_sunday as u64))
+        .checked_add((days_until_sunday as i64).days())
         .unwrap_or(base_date)
 }
 
@@ -58,7 +51,7 @@ pub fn week_end(base_date: NaiveDate) -> NaiveDate {
 /// The placeholder should be in an org-mode timestamp, optionally with time:
 /// - `<@TODAY@ Mon>` → `<2025-11-02 Sat>`
 /// - `<@TODAY+1@ Tue 10:00>` → `<2025-11-03 Sun 10:00>`
-pub fn replace_dates_in_content(content: &str, base_date: NaiveDate) -> String {
+pub fn replace_dates_in_content(content: &str, base_date: Date) -> String {
     // Regex to match org-mode timestamps with placeholders
     // Matches: <@PLACEHOLDER@ [DayOfWeek] [Time]>
     // let re = Regex::new(r"<(@[A-Z_+\-0-9]+@)\s+[A-Za-z]{3}(\s+\d{1,2}:\d{2})?>").unwrap();
@@ -74,7 +67,7 @@ pub fn replace_dates_in_content(content: &str, base_date: NaiveDate) -> String {
 }
 
 /// Parse a placeholder string to get the corresponding date
-fn parse_placeholder(placeholder: &str, base_date: NaiveDate) -> NaiveDate {
+fn parse_placeholder(placeholder: &str, base_date: Date) -> Date {
     match placeholder {
         "@TODAY@" => base_date,
         "@WEEK_START@" => week_start(base_date),
@@ -84,7 +77,7 @@ fn parse_placeholder(placeholder: &str, base_date: NaiveDate) -> NaiveDate {
             let num_str = &placeholder[7..placeholder.len() - 1];
             if let Ok(days) = num_str.parse::<u64>() {
                 base_date
-                    .checked_add_days(Days::new(days))
+                    .checked_add((days as i64).days())
                     .unwrap_or(base_date)
             } else {
                 base_date
@@ -95,7 +88,7 @@ fn parse_placeholder(placeholder: &str, base_date: NaiveDate) -> NaiveDate {
             let num_str = &placeholder[7..placeholder.len() - 1];
             if let Ok(days) = num_str.parse::<u64>() {
                 base_date
-                    .checked_sub_days(Days::new(days))
+                    .checked_sub((days as i64).days())
                     .unwrap_or(base_date)
             } else {
                 base_date
@@ -111,21 +104,21 @@ mod tests {
 
     #[test]
     fn test_format_org_date_without_time() {
-        let date = NaiveDate::from_ymd_opt(2025, 11, 2).unwrap();
+        let date = Date::new(2025, 11, 2).unwrap();
         let formatted = format_org_date(date, None);
         assert_eq!(formatted, "<2025-11-02 Sun>");
     }
 
     #[test]
     fn test_format_org_date_with_time() {
-        let date = NaiveDate::from_ymd_opt(2025, 11, 2).unwrap();
+        let date = Date::new(2025, 11, 2).unwrap();
         let formatted = format_org_date(date, Some("10:00"));
         assert_eq!(formatted, "<2025-11-02 Sun 10:00>");
     }
 
     #[test]
     fn test_replace_dates_today() {
-        let base = NaiveDate::from_ymd_opt(2025, 11, 2).unwrap();
+        let base = Date::new(2025, 11, 2).unwrap();
         let content = "* TODO Task\nSCHEDULED: <@TODAY@ Sun>";
         let result = replace_dates_in_content(content, base);
         assert!(result.contains("<2025-11-02 Sun>"));
@@ -133,7 +126,7 @@ mod tests {
 
     #[test]
     fn test_replace_dates_today_plus() {
-        let base = NaiveDate::from_ymd_opt(2025, 11, 2).unwrap();
+        let base = Date::new(2025, 11, 2).unwrap();
         let content = "* TODO Task\nDEADLINE: <@TODAY+7@ Sun>";
         let result = replace_dates_in_content(content, base);
         assert!(result.contains("<2025-11-09 Sun>"));
@@ -141,7 +134,7 @@ mod tests {
 
     #[test]
     fn test_replace_dates_with_time() {
-        let base = NaiveDate::from_ymd_opt(2025, 11, 2).unwrap();
+        let base = Date::new(2025, 11, 2).unwrap();
         let content = "* TODO Meeting\nSCHEDULED: <@TODAY@ Sun 10:00>";
         let result = replace_dates_in_content(content, base);
         assert!(result.contains("<2025-11-02 Sun 10:00>"));

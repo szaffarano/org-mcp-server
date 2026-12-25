@@ -1214,11 +1214,11 @@ fn test_datetree_defaults_to_today() {
     let result = org_mode.capture_append(entry).unwrap();
     assert_eq!(result.level, 4);
 
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::ZonedDateTime::now().date();
     let content = fs::read_to_string(temp_dir.path().join("dt.org")).unwrap();
-    assert!(content.contains(&format!("* {}", today.format("%Y"))));
-    assert!(content.contains(&format!("** {}", today.format("%Y-%m %B"))));
-    assert!(content.contains(&format!("*** {}", today.format("%Y-%m-%d %A"))));
+    assert!(content.contains(&format!("* {}", today.strftime("%Y"))));
+    assert!(content.contains(&format!("** {}", today.strftime("%Y-%m %B"))));
+    assert!(content.contains(&format!("*** {}", today.strftime("%Y-%m-%d %A"))));
     assert!(content.contains("**** Today Item"));
 }
 

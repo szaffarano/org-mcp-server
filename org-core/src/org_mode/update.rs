@@ -490,10 +490,10 @@ impl OrgMode {
             match target.planning_values.closed.clone() {
                 Some(existing) => Some(existing),
                 None if self.config.org_auto_closed_timestamp => {
-                    let now = chrono::Local::now();
+                    let now = jiff::ZonedDateTime::now();
                     Some(Self::format_org_timestamp(
                         &ParsedTimestamp {
-                            date: now.date_naive(),
+                            date: now.date(),
                             time: Some(now.time()),
                             repeater: None,
                             warning: None,
@@ -1096,7 +1096,7 @@ Body line must survive.
 
         assert_eq!(result.file_path, "notes.org");
         assert_eq!(result.heading_line, "** DONE Buy groceries");
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
         let content = fs::read_to_string(temp_dir.path().join("notes.org")).unwrap();
         assert!(content.contains("** DONE Buy groceries"));
         assert!(

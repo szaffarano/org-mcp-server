@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use std::path::Path;
 use std::{error, fs};
 use tempfile::TempDir;
@@ -93,7 +93,7 @@ pub fn setup_test_org_files() -> Result<TempDir, Box<dyn error::Error>> {
 /// ```
 pub fn setup_test_org_files_with_dates() -> Result<TempDir, Box<dyn error::Error>> {
     let temp_dir = TempDir::new()?;
-    copy_fixtures_with_dates(&temp_dir, chrono::Local::now().date_naive())?;
+    copy_fixtures_with_dates(&temp_dir, jiff::ZonedDateTime::now().date())?;
     Ok(temp_dir)
 }
 
@@ -153,16 +153,16 @@ pub fn copy_specific_fixtures(
 /// ```no_run
 /// use tempfile::TempDir;
 /// use test_utils::fixtures::copy_fixtures_with_dates;
-/// use chrono::Local;
+/// use jiff::ZonedDateTime;
 ///
 /// let temp_dir = TempDir::new()?;
-/// let today = Local::now().date_naive();
+/// let today = ZonedDateTime::now().date();
 /// copy_fixtures_with_dates(&temp_dir, today)?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn copy_fixtures_with_dates(
     temp_dir: &TempDir,
-    base_date: NaiveDate,
+    base_date: Date,
 ) -> Result<(), Box<dyn error::Error>> {
     copy_dir_with_date_replacement(Path::new(FIXTURES_DIR), temp_dir.path(), base_date)?;
     Ok(())
@@ -172,7 +172,7 @@ pub fn copy_fixtures_with_dates(
 fn copy_dir_with_date_replacement(
     src: &Path,
     dst: &Path,
-    base_date: NaiveDate,
+    base_date: Date,
 ) -> Result<(), Box<dyn error::Error>> {
     if !dst.exists() {
         fs::create_dir_all(dst)?;

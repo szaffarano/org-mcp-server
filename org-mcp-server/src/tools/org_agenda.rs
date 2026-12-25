@@ -1,4 +1,3 @@
-use chrono::{Local, NaiveDate, TimeZone};
 use org_core::{OrgModeError, Priority, org_mode::AgendaViewType};
 use rmcp::{
     ErrorData as McpError,
@@ -13,10 +12,12 @@ use crate::core::OrgModeRouter;
 #[schemars(transform = crate::tools::nullable_as_any_of)]
 pub struct AgendaRequest {
     #[schemars(
-        description = "Start date for agenda view in ISO 8601 format (YYYY-MM-DD, optional)"
+        description = "Start date for agenda view in ISO 8601 format (YYYY-MM-DD, supply both dates or neither)"
     )]
     pub start_date: Option<String>,
-    #[schemars(description = "End date for agenda view in ISO 8601 format (YYYY-MM-DD, optional)")]
+    #[schemars(
+        description = "End date for agenda view in ISO 8601 format (YYYY-MM-DD, supply both dates or neither)"
+    )]
     pub end_date: Option<String>,
     #[schemars(
         description = "Filter by TODO states (optional, e.g., ['TODO', 'DONE', 'IN_PROGRESS'])"
@@ -104,34 +105,14 @@ impl OrgModeRouter {
             "view" => {
                 let agenda_view_type = match (start_date, end_date) {
                     (Some(start), Some(end)) => {
-                        let from_result = NaiveDate::parse_from_str(&start, "%Y-%m-%d");
-                        let to_result = NaiveDate::parse_from_str(&end, "%Y-%m-%d");
-
-                        // TODO: improve error handling
-                        match (from_result, to_result) {
-                            (Ok(from_date), Ok(to_date)) => {
-                                let from_datetime = Local
-                                    .from_local_datetime(
-                                        &from_date.and_hms_opt(0, 0, 0).unwrap_or_default(),
-                                    )
-                                    .single()
-                                    .unwrap_or_else(Local::now);
-                                let to_datetime = Local
-                                    .from_local_datetime(
-                                        &to_date.and_hms_opt(23, 59, 59).unwrap_or_default(),
-                                    )
-                                    .single()
-                                    .unwrap_or_else(Local::now);
-
-                                AgendaViewType::Custom {
-                                    from: from_datetime,
-                                    to: to_datetime,
-                                }
-                            }
-                            _ => AgendaViewType::default(),
-                        }
+                        AgendaViewType::range(&start, &end).map_err(Self::map_org_error)?
                     }
-                    _ => AgendaViewType::default(),
+                    (None, None) => AgendaViewType::default(),
+                    _ => {
+                        return Err(Self::map_org_error(OrgModeError::InvalidAgendaViewType(
+                            "Provide both start_date and end_date".into(),
+                        )));
+                    }
                 };
 
                 let view = org_mode.get_agenda_view(
@@ -165,7 +146,9 @@ impl OrgModeRouter {
 impl OrgModeRouter {
     fn map_org_error(e: OrgModeError) -> McpError {
         let error_code = match &e {
-            OrgModeError::InvalidDirectory(_) => ErrorCode::INVALID_PARAMS,
+            OrgModeError::InvalidDirectory(_) | OrgModeError::InvalidAgendaViewType(_) => {
+                ErrorCode::INVALID_PARAMS
+            }
             OrgModeError::WalkError(_) => ErrorCode::INTERNAL_ERROR,
             OrgModeError::IoError(_) => ErrorCode::INTERNAL_ERROR,
             _ => ErrorCode::INTERNAL_ERROR,

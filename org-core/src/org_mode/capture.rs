@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::Path;
 use std::{fs, io, path::PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::{Date, Time};
 use orgize::export::{Container, Event, from_fn_with_ctx};
 use orgize::{Org, ParseConfig, TextRange, TextSize};
 #[cfg(unix)]
@@ -28,7 +28,7 @@ struct ResolvedCapture {
     scheduled: Option<ParsedTimestamp>,
     deadline: Option<ParsedTimestamp>,
     closed: Option<ParsedTimestamp>,
-    datetree_date: Option<NaiveDate>,
+    datetree_date: Option<Date>,
     properties: Vec<PropertyPair>,
 }
 
@@ -48,8 +48,8 @@ pub(crate) fn is_valid_property_key(key: &str) -> bool {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ParsedTimestamp {
-    pub(crate) date: NaiveDate,
-    pub(crate) time: Option<chrono::NaiveTime>,
+    pub(crate) date: Date,
+    pub(crate) time: Option<Time>,
     pub(crate) repeater: Option<String>,
     pub(crate) warning: Option<String>,
 }
@@ -156,7 +156,7 @@ impl OrgMode {
         &self,
         org: &Org,
         entry: &CaptureEntry,
-        datetree_date: Option<NaiveDate>,
+        datetree_date: Option<Date>,
         content_len: usize,
     ) -> Result<(TextSize, String, usize, Option<String>), OrgModeError> {
         let mut effective_target_parts: Vec<String> = Vec::new();
@@ -265,11 +265,15 @@ impl OrgMode {
             .any(|p| p.key.eq_ignore_ascii_case("CREATED"));
         let mut effective: Vec<PropertyPair> = Vec::new();
         if self.config.org_auto_created_property && !user_has_created {
-            let now = chrono::Local::now();
-            let dow = now.format("%a");
+            let now = jiff::ZonedDateTime::now();
+            let dow = now.strftime("%a");
             effective.push(PropertyPair {
                 key: "CREATED".to_string(),
-                value: format!("[{} {dow} {}]", now.format("%Y-%m-%d"), now.format("%H:%M")),
+                value: format!(
+                    "[{} {dow} {}]",
+                    now.strftime("%Y-%m-%d"),
+                    now.strftime("%H:%M")
+                ),
             });
         }
         effective.extend(resolved.properties.iter().cloned());
@@ -454,18 +458,18 @@ impl OrgMode {
         if entry.datetree_date.is_some() && !entry.datetree {
             return Err(OrgModeError::DatetreeDateWithoutFlag);
         }
-        let datetree_date: Option<NaiveDate> = if entry.datetree {
+        let datetree_date: Option<Date> = if entry.datetree {
             match entry.datetree_date.as_deref() {
                 Some(s) => {
                     if s.contains(char::is_whitespace) {
                         return Err(OrgModeError::InvalidDatetreeDate(s.to_string()));
                     }
                     Some(
-                        NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                        Date::strptime("%Y-%m-%d", s)
                             .map_err(|_| OrgModeError::InvalidDatetreeDate(s.to_string()))?,
                     )
                 }
-                None => Some(chrono::Local::now().date_naive()),
+                None => Some(jiff::ZonedDateTime::now().date()),
             }
         } else {
             None
@@ -670,9 +674,9 @@ impl OrgMode {
 
         let mut tokens = value.split_whitespace();
         let date_tok = tokens.next().ok_or_else(invalid)?;
-        let date = NaiveDate::parse_from_str(date_tok, "%Y-%m-%d").map_err(|_| invalid())?;
+        let date = Date::strptime("%Y-%m-%d", date_tok).map_err(|_| invalid())?;
 
-        let mut time: Option<chrono::NaiveTime> = None;
+        let mut time: Option<Time> = None;
         let mut repeater: Option<String> = None;
         let mut warning: Option<String> = None;
 
@@ -680,7 +684,7 @@ impl OrgMode {
             if time.is_none()
                 && repeater.is_none()
                 && warning.is_none()
-                && let Ok(t) = chrono::NaiveTime::parse_from_str(tok, "%H:%M")
+                && let Ok(t) = Time::strptime("%H:%M", tok)
             {
                 time = Some(t);
                 continue;
@@ -711,20 +715,20 @@ impl OrgMode {
         })
     }
 
-    pub(crate) fn datetree_segments(date: NaiveDate) -> Vec<String> {
+    pub(crate) fn datetree_segments(date: Date) -> Vec<String> {
         vec![
-            date.format("%Y").to_string(),
-            date.format("%Y-%m %B").to_string(),
-            date.format("%Y-%m-%d %A").to_string(),
+            date.strftime("%Y").to_string(),
+            date.strftime("%Y-%m %B").to_string(),
+            date.strftime("%Y-%m-%d %A").to_string(),
         ]
     }
 
     pub(crate) fn format_org_timestamp(ts: &ParsedTimestamp, active: bool) -> String {
         let (open, close) = if active { ('<', '>') } else { ('[', ']') };
-        let dow = ts.date.format("%a");
-        let mut s = format!("{open}{} {dow}", ts.date.format("%Y-%m-%d"));
+        let dow = ts.date.strftime("%a");
+        let mut s = format!("{open}{} {dow}", ts.date.strftime("%Y-%m-%d"));
         if let Some(t) = ts.time {
-            s.push_str(&format!(" {}", t.format("%H:%M")));
+            s.push_str(&format!(" {}", t.strftime("%H:%M")));
         }
         if let Some(r) = &ts.repeater {
             s.push(' ');
@@ -861,7 +865,7 @@ impl OrgMode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
+    use jiff::civil::Date;
 
     #[test]
     fn test_format_heading_simple() {
@@ -898,7 +902,7 @@ mod tests {
     #[test]
     fn test_parse_iso_timestamp_date_only() {
         let ts = OrgMode::parse_iso_timestamp("scheduled", "2026-05-15").unwrap();
-        assert_eq!(ts.date, NaiveDate::from_ymd_opt(2026, 5, 15).unwrap());
+        assert_eq!(ts.date, Date::new(2026, 5, 15).unwrap());
         assert!(ts.time.is_none());
         assert!(ts.repeater.is_none());
         assert!(ts.warning.is_none());
@@ -907,11 +911,8 @@ mod tests {
     #[test]
     fn test_parse_iso_timestamp_with_time() {
         let ts = OrgMode::parse_iso_timestamp("deadline", "2026-05-15 14:30").unwrap();
-        assert_eq!(ts.date, NaiveDate::from_ymd_opt(2026, 5, 15).unwrap());
-        assert_eq!(
-            ts.time,
-            Some(chrono::NaiveTime::from_hms_opt(14, 30, 0).unwrap())
-        );
+        assert_eq!(ts.date, Date::new(2026, 5, 15).unwrap());
+        assert_eq!(ts.time, Some(Time::new(14, 30, 0, 0).unwrap()));
     }
 
     #[test]
@@ -939,10 +940,7 @@ mod tests {
     #[test]
     fn test_parse_iso_timestamp_with_time_repeater_warning() {
         let ts = OrgMode::parse_iso_timestamp("scheduled", "2026-05-15 14:30 ++1w -3d").unwrap();
-        assert_eq!(
-            ts.time,
-            Some(chrono::NaiveTime::from_hms_opt(14, 30, 0).unwrap())
-        );
+        assert_eq!(ts.time, Some(Time::new(14, 30, 0, 0).unwrap()));
         assert_eq!(ts.repeater.as_deref(), Some("++1w"));
         assert_eq!(ts.warning.as_deref(), Some("-3d"));
     }
@@ -1003,8 +1001,8 @@ mod tests {
         warn: Option<&str>,
     ) -> ParsedTimestamp {
         ParsedTimestamp {
-            date: NaiveDate::from_ymd_opt(date.0, date.1, date.2).unwrap(),
-            time: time.map(|(h, m)| chrono::NaiveTime::from_hms_opt(h, m, 0).unwrap()),
+            date: Date::new(date.0 as i16, date.1 as i8, date.2 as i8).unwrap(),
+            time: time.map(|(h, m)| Time::new(h as i8, m as i8, 0, 0).unwrap()),
             repeater: rep.map(String::from),
             warning: warn.map(String::from),
         }
@@ -1046,14 +1044,14 @@ mod tests {
 
     #[test]
     fn test_datetree_segments_format() {
-        let date = NaiveDate::from_ymd_opt(2026, 5, 10).unwrap();
+        let date = Date::new(2026, 5, 10).unwrap();
         let segs = OrgMode::datetree_segments(date);
         assert_eq!(segs, vec!["2026", "2026-05 May", "2026-05-10 Sunday"]);
     }
 
     #[test]
     fn test_datetree_segments_january() {
-        let date = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let date = Date::new(2027, 1, 1).unwrap();
         let segs = OrgMode::datetree_segments(date);
         assert_eq!(segs, vec!["2027", "2027-01 January", "2027-01-01 Friday"]);
     }
