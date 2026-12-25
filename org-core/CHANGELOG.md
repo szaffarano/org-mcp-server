@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- In 0.4.0, `AgendaViewType::Day`, `Custom`, `start_date()` and `end_date()` use
+  `jiff::civil::Date`. Use `AgendaViewType::range(start, end)` to parse inclusive date ranges.
+- Replace `OrgMode::start_to_chrono` and `end_to_chrono` with `start_to_civil` and
+  `end_to_civil`. Both return `Option<jiff::civil::DateTime>`.
+
+### Fixed
+
+- Agenda queries preserve written dates across timezone changes. Hourly repeaters follow
+  elapsed time. Zero or overflowing intervals produce no repeat occurrence.
+
 ## [0.3.0](https://github.com/szaffarano/org-mcp-server/compare/org-core-v0.2.0...org-core-v0.3.0)
 
 ### ✨ Features

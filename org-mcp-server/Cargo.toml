@@ -3,7 +3,7 @@ name = "org-mcp-server"
 path = "src/main.rs"
 
 [dependencies]
-org-core = { version = "0.3.0", path = "../org-core" }
+org-core = { version = "0.4.0", path = "../org-core" }
 rmcp.workspace = true
 tokio = { workspace = true, features = [
   "io-std",
