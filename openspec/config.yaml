@@ -1,0 +1,17 @@
+schema: spec-driven
+
+context: |
+  Keep shared Org behavior in org-core. CLI and MCP interfaces should produce
+  consistent results for equivalent operations.
+
+rules:
+  proposal:
+    - Identify affected public interfaces and any backward compatibility risks.
+  specs:
+    - Describe observable outcomes for both CLI and MCP where applicable.
+    - Include a failure scenario for changes that write Org files.
+  design:
+    - Explain how changes to Org writes preserve data integrity under concurrent access and failure.
+    - Document intentional differences between CLI and MCP behavior.
+  tasks:
+    - Include regression tests for changed behavior and checks for affected interfaces.

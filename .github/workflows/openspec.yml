@@ -1,0 +1,29 @@
+name: OpenSpec
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "openspec/**"
+      - ".github/workflows/openspec.yml"
+  push:
+    branches: [master]
+    paths:
+      - "openspec/**"
+      - ".github/workflows/openspec.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Validate specifications and changes
+        run: npx --yes @fission-ai/openspec@2.3.0 validate --all --strict
+        env:
+          OPENSPEC_TELEMETRY: "0"

@@ -239,6 +239,21 @@ cargo fmt && cargo clippy --all-targets --all-features  # format and lint
 cargo run --bin org-cli -- --help                       # run CLI
 ```
 
+### OpenSpec
+
+Enter the development shell with `nix develop --no-write-lock-file`.
+It includes OpenSpec 2.3.0. Browse the [baseline specifications](openspec/specs)
+with `openspec list --specs`. Run `openspec validate --all --strict` before
+submitting changes to specifications or proposals.
+
+Agent skills are optional and installed per user. For Codex, run
+`openspec init --scope global --tools codex` from the repository root.
+Use `openspec init --help` for other agent IDs. Keep generated agent skills
+outside the repository.
+
+When upgrading OpenSpec, update the independent `openspec-nixpkgs` input
+and the CLI version in `.github/workflows/openspec.yml` together.
+
 ## Roadmap
 
 ### Phase 1: Core Functionality ✅

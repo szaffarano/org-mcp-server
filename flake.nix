@@ -3,6 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    openspec-nixpkgs.url = "github:nixos/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
     flake-parts.url = "github:hercules-ci/flake-parts";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -149,6 +150,7 @@
               git
               jq
               just
+              inputs.openspec-nixpkgs.legacyPackages.${system}.openspec
               pkgs.alejandra
               pkgs.deadnix
               pkgs.statix
