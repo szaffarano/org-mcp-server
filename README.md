@@ -232,6 +232,14 @@ Built with [orgize](https://crates.io/crates/orgize) (org-mode parsing),
 
 ## Development
 
+The Nix shell and CI use the Rust version in [rust-toolchain.toml](rust-toolchain.toml).
+For a rustup installation, run `rustup toolchain install` in the repository root.
+CI also tests against beta on Linux, macOS and Windows.
+
+When reviewing a Rust upgrade, check `nix develop --no-write-lock-file -c rustc -V`.
+If the pinned overlay lacks the new release, run `nix flake update rust-overlay`
+and include the updated lockfile in the upgrade PR.
+
 ```bash
 cargo test                                              # run all tests
 cargo test -p org-core                                  # test specific crate

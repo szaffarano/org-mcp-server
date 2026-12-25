@@ -8,6 +8,11 @@
   },
   "packageRules": [
     {
+      "matchManagers": ["rust-toolchain"],
+      "groupName": "Rust toolchain",
+      "automerge": false
+    },
+    {
       "matchManagers": [
         "github-actions"
       ],

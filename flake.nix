@@ -50,13 +50,17 @@
           inherit system overlays;
         };
 
-        rustToolchain = pkgsWithOverlay.rust-bin.stable.latest.default.override {
-          extensions = [
-            "rust-src"
-            "rust-analyzer"
-            "llvm-tools-preview"
-          ];
-        };
+        inherit (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)) toolchain;
+        rustToolchain = pkgsWithOverlay.rust-bin.fromRustupToolchain (toolchain
+          // {
+            components =
+              toolchain.components
+              ++ [
+                "rust-src"
+                "rust-analyzer"
+                "llvm-tools-preview"
+              ];
+          });
 
         rustPlatform = pkgsWithOverlay.makeRustPlatform {
           cargo = rustToolchain;
@@ -92,7 +96,13 @@
           settings = {
             hooks = {
               alejandra.enable = true;
-              rustfmt.enable = true;
+              rustfmt = {
+                enable = true;
+                packageOverrides = {
+                  cargo = rustToolchain;
+                  rustfmt = rustToolchain;
+                };
+              };
               deadnix.enable = true;
               statix.enable = true;
             };
@@ -103,7 +113,10 @@
           programs = {
             alejandra.enable = true;
             deadnix.enable = true;
-            rustfmt.enable = true;
+            rustfmt = {
+              enable = true;
+              package = rustToolchain;
+            };
             statix.enable = true;
             jsonfmt.enable = true;
             mdformat.enable = true;
