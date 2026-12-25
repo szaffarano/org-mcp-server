@@ -112,6 +112,14 @@ impl TryFrom<&str> for AgendaViewType {
     type Error = OrgModeError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+
+impl std::str::FromStr for AgendaViewType {
+    type Err = OrgModeError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.is_empty() {
             return Ok(AgendaViewType::default());
         }

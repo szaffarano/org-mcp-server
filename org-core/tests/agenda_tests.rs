@@ -12,6 +12,15 @@ use test_utils::fixtures;
 use common::create_test_org_mode_with_agenda_files;
 
 #[test]
+fn test_parse_agenda_view() {
+    assert!(matches!("week/53".parse(), Ok(AgendaViewType::Week(53))));
+    assert!(matches!(
+        "week/54".parse::<AgendaViewType>(),
+        Err(OrgModeError::InvalidAgendaViewType(_))
+    ));
+}
+
+#[test]
 fn test_try_from_empty_string() {
     let result = AgendaViewType::try_from("");
     assert!(result.is_ok());
