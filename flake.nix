@@ -83,6 +83,7 @@
 
             nativeBuildInputs = [];
             buildInputs = [];
+            env.TZDIR = "${pkgs.tzdata}/share/zoneinfo";
             meta = with pkgs.lib; {
               description = "OrgMode MCP Server Full";
               homepage = "https://github.com/szaffarano/org-mcp-server";
