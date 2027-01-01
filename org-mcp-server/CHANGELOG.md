@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/szaffarano/org-mcp-server/compare/org-mcp-server-v0.1.5...org-mcp-server-v0.2.0)
+
+### ✨ Features
+
+
+- *(skills)* Add pi support ([#259](https://github.com/szaffarano/org-mcp-server/pull/259)) - ([a81666b](https://github.com/szaffarano/org-mcp-server/commit/a81666b93dd4f9e16b64197d18f3780e509afd1c))
+
+### 🐛 Bug Fixes
+
+
+- *(server)* Let rmcp set tools/list cache hints per protocol version ([#273](https://github.com/szaffarano/org-mcp-server/pull/273)) - ([89605a0](https://github.com/szaffarano/org-mcp-server/commit/89605a051db2a5cdda9c1953e6098861755cb60d))
+
+### 🚜 Refactor
+
+
+- *(core)* [**breaking**] Replace Chrono with Jiff and use civil agenda dates ([#282](https://github.com/szaffarano/org-mcp-server/pull/282)) - ([cbaa016](https://github.com/szaffarano/org-mcp-server/commit/cbaa016d164a24356d771e759901bf5f1323876a))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- Pin Rust 1.101.0 across Nix, CI and release workflows ([#285](https://github.com/szaffarano/org-mcp-server/pull/285)) - ([7fa015e](https://github.com/szaffarano/org-mcp-server/commit/7fa015ee462c0f10d5fee7d258d7371a69d5432a))
+- Configure OpenSpec and establish baseline specifications ([#283](https://github.com/szaffarano/org-mcp-server/pull/283)) - ([6432995](https://github.com/szaffarano/org-mcp-server/commit/6432995a9dbb8dc3851c10c294c023007e056eae))
+
+
 ## [0.1.5](https://github.com/szaffarano/org-mcp-server/compare/org-mcp-server-v0.1.4...org-mcp-server-v0.1.5)
 
 ### ⚙️ Miscellaneous Tasks
